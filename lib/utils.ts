@@ -26,10 +26,37 @@ export function formatCurrency(
   }
 }
 
-export function stripHtml(html?: string): string {
-  if (!html) return '—';
+export function extractText(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) {
+    return value.map(extractText).filter(Boolean).join(' ');
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const preferred =
+      record.html ??
+      record.text ??
+      record.message ??
+      record.content ??
+      record.body ??
+      record.description ??
+      record.caption ??
+      record.value;
+    if (preferred !== undefined) {
+      return extractText(preferred);
+    }
+    return Object.values(record).map(extractText).filter(Boolean).join(' ');
+  }
+  return '';
+}
+
+export function stripHtml(html?: unknown): string {
+  const text = extractText(html);
+  if (!text) return '—';
   return (
-    html
+    text
       .replace(/<br\s*\/?>/gi, ' ')
       .replace(/<\/(p|div|li|h[1-6])>/gi, ' ')
       .replace(/<[^>]+>/g, '')

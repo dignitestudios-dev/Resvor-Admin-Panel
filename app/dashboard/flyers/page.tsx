@@ -16,7 +16,7 @@ import {
 import { FileImage, Users, Radio, MessageSquare, Mail, Layers } from 'lucide-react';
 import type { Flyer } from '@/types/flyer';
 import { useRouter } from 'next/navigation';
-import { stripHtml } from '@/lib/utils';
+import { stripHtml, extractText } from '@/lib/utils';
 import {
   Tooltip,
   TooltipTrigger,
@@ -155,15 +155,18 @@ function FlyersContent() {
       key: 'additionalInfo',
       header: 'Message details',
       cell: (row) => {
-        const rawMessage =
-          row.additionalInfo ||
-          row.message ||
-          row.campaignMessage ||
-          row.description ||
-          row.content ||
-          row.text ||
-          row.body ||
-          row.caption;
+        const rawMessage = [
+          row.additionalInfo,
+          row.message,
+          row.campaignMessage,
+          row.description,
+          row.content,
+          row.text,
+          row.body,
+          row.caption,
+        ]
+          .map(extractText)
+          .find((val) => val.trim().length > 0);
         const cleanText = stripHtml(rawMessage);
         return (
           <span
