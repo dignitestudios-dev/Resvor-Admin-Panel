@@ -34,7 +34,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
+import { cn, extractText } from '@/lib/utils';
 
 function formatDate(dateStr?: string) {
   if (!dateStr) return '—';
@@ -269,16 +269,19 @@ export default function FlyerDetailPage({
   const senderPhone = typeof sender === 'object' ? sender?.phoneNumber : undefined;
 
   // Resolve message from all possible properties
-  const campaignMessage =
-    flyer.additionalInfo ||
-    flyer.message ||
-    flyer.campaignMessage ||
-    flyer.description ||
-    flyer.content ||
-    flyer.text ||
-    flyer.body ||
-    flyer.caption ||
-    flyer.title;
+  const campaignMessage = [
+    flyer.additionalInfo,
+    flyer.message,
+    flyer.campaignMessage,
+    flyer.description,
+    flyer.content,
+    flyer.text,
+    flyer.body,
+    flyer.caption,
+    flyer.title,
+  ]
+    .map(extractText)
+    .find((val) => val.trim().length > 0);
 
   const isHtmlMessage = Boolean(campaignMessage && /<[a-z][\s\S]*>/i.test(campaignMessage));
 
