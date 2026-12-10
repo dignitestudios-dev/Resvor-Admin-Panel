@@ -12,15 +12,17 @@ import {
   Check,
   Users,
   Building2,
+  MapPin,
 } from 'lucide-react';
 import type { Plan, SubscriptionPlan, VenueMembershipPlan } from '@/types/plan';
 
 interface PlanCardProps {
   plan: Plan;
   onEdit: (plan: Plan) => void;
+  onManageVenues?: (plan: VenueMembershipPlan) => void;
 }
 
-export function PlanCard({ plan, onEdit }: PlanCardProps) {
+export function PlanCard({ plan, onEdit, onManageVenues }: PlanCardProps) {
   const isSubscription = plan.planType === 'subscription';
   const subPlan = isSubscription ? (plan as SubscriptionPlan) : null;
   const venuePlan = !isSubscription ? (plan as VenueMembershipPlan) : null;
@@ -162,16 +164,32 @@ export function PlanCard({ plan, onEdit }: PlanCardProps) {
         </div>
       </CardContent>
 
-      <CardFooter className="p-5 pt-0">
+      <CardFooter className="p-5 pt-0 gap-2">
         <Button
           onClick={() => onEdit(plan)}
           variant="outline"
           size="sm"
-          className="w-full gap-2 font-medium hover:bg-muted transition-colors cursor-pointer"
+          className="flex-1 gap-2 font-medium hover:bg-muted transition-colors cursor-pointer"
         >
           <Edit3 className="h-3.5 w-3.5" />
           Edit Plan
         </Button>
+        {venuePlan && onManageVenues && (
+          <Button
+            onClick={() => onManageVenues(venuePlan)}
+            variant="outline"
+            size="sm"
+            className="flex-1 gap-2 font-medium cursor-pointer border-amber-200 text-amber-800 hover:bg-amber-50 hover:text-amber-900 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/40"
+          >
+            <MapPin className="h-3.5 w-3.5" />
+            Venues
+            {venuePlan.venues && (
+              <span className="text-[11px] font-semibold bg-amber-100 dark:bg-amber-900/60 px-1.5 rounded">
+                {venuePlan.venues.length}
+              </span>
+            )}
+          </Button>
+        )}
       </CardFooter>
     </Card>
   );

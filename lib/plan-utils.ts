@@ -6,6 +6,11 @@ import type {
   VenueMembershipPlanUpdatePayload,
   ApiErrorResponseData,
   PlansFilterParams,
+  PlanVenue,
+  PlanVenueLink,
+  VenueAddress,
+  CreatePlanVenuePayload,
+  UpdatePlanVenuePayload,
 } from '@/types/plan';
 
 /**
@@ -310,4 +315,240 @@ export function filterPlans(plans: Plan[], filters: PlansFilterParams): Plan[] {
 
     return true;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Venue-membership plan venues
+// ---------------------------------------------------------------------------
+
+export const VENUE_ADDRESS_FIELDS: ReadonlyArray<keyof VenueAddress> = [
+  'line1',
+  'city',
+  'state',
+  'postalCode',
+  'country',
+];
+
+export const MAX_VENUE_CATEGORIES = 10;
+export const MAX_VENUE_BENEFITS = 25;
+
+export interface PlanVenueFormValues {
+  name: string;
+  address: VenueAddress;
+  categories: string[];
+  benefits: string[];
+}
+
+export const EMPTY_VENUE_FORM: PlanVenueFormValues = {
+  name: '',
+  address: { line1: '', city: '', state: '', postalCode: '', country: 'US' },
+  categories: [],
+  benefits: [],
+};
+
+/**
+ * Flattens the API's plan-venue link (`{ _id, venueId, benefits, isActive, venue: {...} }`)
+ * into the UI view model. The route `:venueId` is the venue document ID
+ * (`venueId`, falling back to `venue._id`).
+ */
+export function normalizePlanVenue(link: PlanVenueLink): PlanVenue {
+  const venue = link.venue ?? null;
+  return {
+    _id: link.venueId || venue?._id || link._id,
+    linkId: link._id,
+    key: venue?.key,
+    name: venue?.name || 'Unnamed venue',
+    address: venue?.address,
+    categories: venue?.categories ?? [],
+    benefits: link.benefits ?? [],
+    // A venue is effectively active only if both the link and the venue are active
+    isActive: link.isActive !== false && venue?.isActive !== false,
+    sortOrder: venue?.sortOrder,
+    updatedAt: link.updatedAt ?? venue?.updatedAt,
+  };
+}
+
+/** Normalizes and sorts a plan's venues by the venue `sortOrder`, then name. */
+export function normalizePlanVenues(links?: PlanVenueLink[] | null): PlanVenue[] {
+  return (links ?? [])
+    .map(normalizePlanVenue)
+    .sort(
+      (a, b) =>
+        (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+        a.name.localeCompare(b.name)
+    );
+}
+
+/** Normalizes a list of strings: trims, drops empties, de-duplicates (case-insensitive). */
+export function normalizeStringList(values: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of values) {
+    const value = raw.trim();
+    const key = value.toLowerCase();
+    if (value && !seen.has(key)) {
+      seen.add(key);
+      result.push(value);
+    }
+  }
+  return result;
+}
+
+/** Builds initial form values from an existing venue (edit mode). */
+export function venueToFormValues(venue?: PlanVenue | null): PlanVenueFormValues {
+  if (!venue) {
+    return {
+      ...EMPTY_VENUE_FORM,
+      address: { ...EMPTY_VENUE_FORM.address },
+    };
+  }
+  return {
+    name: venue.name ?? '',
+    address: {
+      line1: venue.address?.line1 ?? '',
+      city: venue.address?.city ?? '',
+      state: venue.address?.state ?? '',
+      postalCode: venue.address?.postalCode ?? '',
+      country: venue.address?.country ?? 'US',
+    },
+    categories: [...(venue.categories ?? [])],
+    benefits: [...(venue.benefits ?? [])],
+  };
+}
+
+/**
+ * Client-side validation for the venue form.
+ * Error keys mirror API error paths (e.g. `address.city`) so server and
+ * client errors can be rendered by the same field.
+ */
+export function validateVenueForm(values: PlanVenueFormValues): Record<string, string> {
+  const errors: Record<string, string> = {};
+
+  if (!values.name.trim()) {
+    errors.name = 'Venue name is required.';
+  } else if (values.name.trim().length > 120) {
+    errors.name = 'Venue name must be 120 characters or fewer.';
+  }
+
+  const labels: Record<keyof VenueAddress, string> = {
+    line1: 'Street address',
+    city: 'City',
+    state: 'State',
+    postalCode: 'Postal code',
+    country: 'Country',
+  };
+  for (const field of VENUE_ADDRESS_FIELDS) {
+    if (!values.address[field]?.trim()) {
+      errors[`address.${field}`] = `${labels[field]} is required.`;
+    }
+  }
+
+  const country = values.address.country.trim();
+  if (country && !/^[A-Za-z]{2}$/.test(country)) {
+    errors['address.country'] = 'Use a 2-letter ISO country code (e.g. US).';
+  }
+
+  if (values.categories.length > MAX_VENUE_CATEGORIES) {
+    errors.categories = `At most ${MAX_VENUE_CATEGORIES} categories are allowed.`;
+  }
+
+  if (values.benefits.some((b) => !b.trim())) {
+    errors.benefits = 'Benefit items cannot be empty.';
+  } else if (values.benefits.length > MAX_VENUE_BENEFITS) {
+    errors.benefits = `At most ${MAX_VENUE_BENEFITS} benefits are allowed.`;
+  }
+
+  return errors;
+}
+
+function normalizeAddress(address: VenueAddress): VenueAddress {
+  return {
+    line1: address.line1.trim(),
+    city: address.city.trim(),
+    state: address.state.trim(),
+    postalCode: address.postalCode.trim(),
+    country: address.country.trim().toUpperCase(),
+  };
+}
+
+/** Builds the POST body from form values. */
+export function buildCreateVenuePayload(values: PlanVenueFormValues): CreatePlanVenuePayload {
+  return {
+    name: values.name.trim(),
+    address: normalizeAddress(values.address),
+    categories: normalizeStringList(values.categories),
+    benefits: normalizeStringList(values.benefits),
+  };
+}
+
+/**
+ * Computes the PATCH body: only changed fields are sent.
+ * When any address field changes, the full address object is sent to avoid
+ * partially-merged nested documents on the server.
+ */
+export function computePlanVenueDelta(
+  original: PlanVenue,
+  values: PlanVenueFormValues
+): UpdatePlanVenuePayload | null {
+  const next = buildCreateVenuePayload(values);
+  const prev = venueToFormValues(original);
+  const payload: UpdatePlanVenuePayload = {};
+
+  if (next.name !== prev.name.trim()) {
+    payload.name = next.name;
+  }
+
+  const prevAddress = normalizeAddress(prev.address);
+  const addressChanged = VENUE_ADDRESS_FIELDS.some((f) => next.address[f] !== prevAddress[f]);
+  if (addressChanged) {
+    payload.address = next.address;
+  }
+
+  if (!areStringArraysEqual(next.categories, normalizeStringList(prev.categories))) {
+    payload.categories = next.categories;
+  }
+
+  if (!areStringArraysEqual(next.benefits, normalizeStringList(prev.benefits))) {
+    payload.benefits = next.benefits;
+  }
+
+  return Object.keys(payload).length > 0 ? payload : null;
+}
+
+/** Single-line, human-readable address for list display. */
+export function formatVenueAddress(address?: Partial<VenueAddress>): string {
+  if (!address) return '';
+  const cityState = [address.city, address.state].filter(Boolean).join(', ');
+  const region = [cityState, address.postalCode].filter(Boolean).join(' ');
+  return [address.line1, region, address.country].filter(Boolean).join(', ');
+}
+
+/**
+ * Venue-specific API error parser. Reuses the shared parser but keeps nested
+ * paths (e.g. `body.address.city` -> `address.city`) intact.
+ */
+export function parseVenueApiErrors(error: unknown): {
+  fieldErrors: Record<string, string>;
+  generalMessage: string;
+} {
+  const { generalMessage } = parseApiValidationErrors(error);
+  const fieldErrors: Record<string, string> = {};
+
+  const data = (error as { response?: { data?: ApiErrorResponseData } })?.response?.data;
+  if (Array.isArray(data?.error)) {
+    for (const item of data.error) {
+      if (item && typeof item.path === 'string' && typeof item.message === 'string') {
+        const cleanPath = item.path.replace(/^body\./, '').replace(/\[\d+\]$/, '');
+        fieldErrors[cleanPath] = item.message;
+      }
+    }
+  }
+
+  return {
+    fieldErrors,
+    generalMessage:
+      generalMessage === 'An unexpected error occurred while saving the plan.'
+        ? 'An unexpected error occurred while saving the venue.'
+        : generalMessage,
+  };
 }

@@ -8,7 +8,13 @@ import type {
   VenueMembershipPlanUpdatePayload,
   PlanUpdateResponse,
   PriceMigrationSummary,
+  CreatePlanVenuePayload,
+  UpdatePlanVenuePayload,
+  PlanVenueMutationResponse,
 } from '@/types/plan';
+
+const venuesBasePath = (planId: string) =>
+  `/admin/plans/venue_membership/${encodeURIComponent(planId)}/venues`;
 
 /**
  * Fetch all plans with optional query filters.
@@ -93,4 +99,46 @@ export const updatePlan = async (
     data: responseData.data,
     priceMigration,
   };
+};
+
+/**
+ * Add a participating venue to a venue-membership plan.
+ * POST /admin/plans/venue_membership/:planId/venues
+ */
+export const createPlanVenue = async (
+  planId: string,
+  payload: CreatePlanVenuePayload
+): Promise<PlanVenueMutationResponse> => {
+  const response = await API.post<PlanVenueMutationResponse>(venuesBasePath(planId), payload);
+  return response.data;
+};
+
+/**
+ * Update a participating venue. Only changed fields are sent.
+ * PATCH /admin/plans/venue_membership/:planId/venues/:venueId
+ */
+export const updatePlanVenue = async (
+  planId: string,
+  venueId: string,
+  payload: UpdatePlanVenuePayload
+): Promise<PlanVenueMutationResponse> => {
+  const response = await API.patch<PlanVenueMutationResponse>(
+    `${venuesBasePath(planId)}/${encodeURIComponent(venueId)}`,
+    payload
+  );
+  return response.data;
+};
+
+/**
+ * Remove a participating venue from a venue-membership plan.
+ * DELETE /admin/plans/venue_membership/:planId/venues/:venueId
+ */
+export const deletePlanVenue = async (
+  planId: string,
+  venueId: string
+): Promise<PlanVenueMutationResponse> => {
+  const response = await API.delete<PlanVenueMutationResponse>(
+    `${venuesBasePath(planId)}/${encodeURIComponent(venueId)}`
+  );
+  return response.data;
 };
