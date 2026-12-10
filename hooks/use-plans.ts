@@ -1,7 +1,14 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getPlans, getPlanById, updatePlan } from '@/lib/api/plans.api';
+import {
+  getPlans,
+  getPlanById,
+  updatePlan,
+  createPlanVenue,
+  updatePlanVenue,
+  deletePlanVenue,
+} from '@/lib/api/plans.api';
 import type {
   Plan,
   PlanType,
@@ -9,6 +16,9 @@ import type {
   SubscriptionPlanUpdatePayload,
   VenueMembershipPlanUpdatePayload,
   PlanUpdateResponse,
+  CreatePlanVenuePayload,
+  UpdatePlanVenuePayload,
+  PlanVenueMutationResponse,
 } from '@/types/plan';
 
 export const PLAN_KEYS = {
@@ -68,5 +78,58 @@ export function useUpdatePlan() {
         );
       }
     },
+  });
+}
+
+
+// ---------------------------------------------------------------------------
+// Venue-membership plan venues
+// ---------------------------------------------------------------------------
+
+/**
+ * Venues live on the venue-membership plan document, so after any venue
+ * mutation we refresh both the plan detail (source of the venues list)
+ * and the plans list (venue counts on cards).
+ */
+function useInvalidatePlanVenues() {
+  const queryClient = useQueryClient();
+  return (planId: string) =>
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: PLAN_KEYS.detail('venue_membership', planId),
+      }),
+      queryClient.invalidateQueries({ queryKey: PLAN_KEYS.lists() }),
+    ]);
+}
+
+export function useCreatePlanVenue() {
+  const invalidate = useInvalidatePlanVenues();
+  return useMutation<
+    PlanVenueMutationResponse,
+    unknown,
+    { planId: string; payload: CreatePlanVenuePayload }
+  >({
+    mutationFn: ({ planId, payload }) => createPlanVenue(planId, payload),
+    onSuccess: (_result, { planId }) => invalidate(planId),
+  });
+}
+
+export function useUpdatePlanVenue() {
+  const invalidate = useInvalidatePlanVenues();
+  return useMutation<
+    PlanVenueMutationResponse,
+    unknown,
+    { planId: string; venueId: string; payload: UpdatePlanVenuePayload }
+  >({
+    mutationFn: ({ planId, venueId, payload }) => updatePlanVenue(planId, venueId, payload),
+    onSuccess: (_result, { planId }) => invalidate(planId),
+  });
+}
+
+export function useDeletePlanVenue() {
+  const invalidate = useInvalidatePlanVenues();
+  return useMutation<PlanVenueMutationResponse, unknown, { planId: string; venueId: string }>({
+    mutationFn: ({ planId, venueId }) => deletePlanVenue(planId, venueId),
+    onSuccess: (_result, { planId }) => invalidate(planId),
   });
 }
