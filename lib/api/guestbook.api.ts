@@ -4,6 +4,7 @@ import type {
   GuestbookEntry,
   GuestbookListParams,
   GuestbookSummaryItem,
+  ExportGuestbookParams,
 } from '@/types/guestbook';
 
 interface GuestbookApiResponse {
@@ -52,5 +53,15 @@ export const deleteGuestbookEntry = async (
     `/admin/guestbook/${id}`
   );
   return response.data;
+};
+
+export const exportGuestbookCsv = async (
+  params?: ExportGuestbookParams
+): Promise<Blob> => {
+  const response = await API.get('/admin/guestbook/export', {
+    params,
+    responseType: 'blob',
+  });
+  return new Blob([response.data], { type: 'text/csv' });
 };
 

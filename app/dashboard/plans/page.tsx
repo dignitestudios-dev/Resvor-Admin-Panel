@@ -5,6 +5,7 @@ import { usePlans } from '@/hooks/use-plans';
 import { PlanCard } from '@/components/plans/plan-card';
 import { PlanEditModal } from '@/components/plans/plan-edit-modal';
 import { PlanMigrationSummaryDialog } from '@/components/plans/plan-migration-summary-dialog';
+import { PlanVenuesDialog } from '@/components/plans/plan-venues-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Edit3,
+  MapPin,
   X,
 } from 'lucide-react';
 import { filterPlans } from '@/lib/plan-utils';
@@ -65,6 +67,15 @@ export default function PlansPage() {
   const [migrationSummary, setMigrationSummary] = useState<PriceMigrationSummary | null>(null);
   const [migrationPlanLabel, setMigrationPlanLabel] = useState<string>('');
   const [isMigrationDialogOpen, setIsMigrationDialogOpen] = useState(false);
+
+  // Venue management dialog state (venue-membership plans only)
+  const [venuesPlanId, setVenuesPlanId] = useState<string | null>(null);
+  const [isVenuesDialogOpen, setIsVenuesDialogOpen] = useState(false);
+
+  const handleManageVenues = (plan: VenueMembershipPlan) => {
+    setVenuesPlanId(plan._id);
+    setIsVenuesDialogOpen(true);
+  };
 
   // Build API query params
   const apiParams: PlansFilterParams = useMemo(() => {
@@ -364,7 +375,12 @@ export default function PlansPage() {
         /* Cards Grid View */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {plans.map((plan) => (
-            <PlanCard key={plan._id} plan={plan} onEdit={handleEditPlan} />
+            <PlanCard
+              key={plan._id}
+              plan={plan}
+              onEdit={handleEditPlan}
+              onManageVenues={handleManageVenues}
+            />
           ))}
         </div>
       ) : (
@@ -380,7 +396,7 @@ export default function PlansPage() {
                   <TableHead>Price & Interval</TableHead>
                   <TableHead>Features / Description</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-24 text-right">Actions</TableHead>
+                  <TableHead className="w-44 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -456,15 +472,33 @@ export default function PlansPage() {
                         <StatusBadge status={plan.isActive ? 'active' : 'inactive'} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleEditPlan(plan)}
-                          className="h-8 px-2.5 text-xs gap-1.5 font-medium"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {venuePlan && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleManageVenues(venuePlan)}
+                              className="h-8 px-2.5 text-xs gap-1.5 font-medium border-amber-200 text-amber-800 hover:bg-amber-50 hover:text-amber-900 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                            >
+                              <MapPin className="h-3.5 w-3.5" />
+                              Venues
+                              {venuePlan.venues && (
+                                <span className="text-[11px] font-semibold">
+                                  ({venuePlan.venues.length})
+                                </span>
+                              )}
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEditPlan(plan)}
+                            className="h-8 px-2.5 text-xs gap-1.5 font-medium"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -490,6 +524,13 @@ export default function PlansPage() {
         onOpenChange={setIsMigrationDialogOpen}
         planLabel={migrationPlanLabel}
         summary={migrationSummary}
+      />
+
+      {/* Venue Management Dialog */}
+      <PlanVenuesDialog
+        planId={venuesPlanId}
+        open={isVenuesDialogOpen}
+        onOpenChange={setIsVenuesDialogOpen}
       />
     </div>
   );

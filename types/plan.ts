@@ -34,11 +34,67 @@ export interface SubscriptionPlan extends BasePlan {
   limitations?: SubscriptionLimitations;
 }
 
+export interface VenueAddress {
+  line1: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+}
+
+/** Venue document as returned by the API (nested under a plan-venue link). */
+export interface Venue {
+  _id: string;
+  key?: string;
+  name: string;
+  address?: Partial<VenueAddress>;
+  categories?: string[];
+  isActive?: boolean;
+  sortOrder?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/**
+ * Plan <-> venue link as returned in `GET /admin/plans/venue_membership/:id`
+ * under `data.venues`. Benefits are plan-specific and live on the link;
+ * name/address/categories live on the nested `venue` document.
+ */
+export interface PlanVenueLink {
+  _id: string;
+  planId: string;
+  venueId: string;
+  benefits?: string[];
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  venue?: Venue | null;
+}
+
+/** Flattened view model used by the admin UI (built from a PlanVenueLink). */
+export interface PlanVenue {
+  /** Venue document ID — used as `:venueId` in PATCH/DELETE routes. */
+  _id: string;
+  /** Plan-venue link document ID. */
+  linkId: string;
+  key?: string;
+  name: string;
+  address?: Partial<VenueAddress>;
+  categories?: string[];
+  benefits?: string[];
+  isActive: boolean;
+  sortOrder?: number;
+  updatedAt?: string;
+}
+
 export interface VenueMembershipPlan extends BasePlan {
   planType: 'venue_membership';
   description: string;
   billingInterval: string;
   isPriceProvisional?: boolean;
+  stripePriceId?: string;
+  stripeProductId?: string;
+  venues?: PlanVenueLink[];
 }
 
 export type Plan = SubscriptionPlan | VenueMembershipPlan;
@@ -82,6 +138,22 @@ export interface VenueMembershipPlanUpdatePayload {
 export type PlanUpdatePayload =
   | SubscriptionPlanUpdatePayload
   | VenueMembershipPlanUpdatePayload;
+
+// Venue payloads for POST/PATCH /admin/plans/venue_membership/:planId/venues
+export interface CreatePlanVenuePayload {
+  name: string;
+  address: VenueAddress;
+  categories: string[];
+  benefits: string[];
+}
+
+export type UpdatePlanVenuePayload = Partial<CreatePlanVenuePayload>;
+
+export interface PlanVenueMutationResponse {
+  success: boolean;
+  message: string;
+  data?: unknown;
+}
 
 export interface ApiValidationErrorDetail {
   path: string;

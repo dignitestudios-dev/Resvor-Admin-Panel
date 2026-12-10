@@ -40,6 +40,11 @@ export interface GuestbookListParams {
   loungeId?: string;
 }
 
+export interface ExportGuestbookParams {
+  search?: string;
+  loungeId?: string;
+}
+
 export interface GuestbookSummaryItem {
   loungeId: string;
   loungeName: string;

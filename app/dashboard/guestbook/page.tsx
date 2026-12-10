@@ -6,6 +6,7 @@ import {
   useGuestbookSummary,
   useDeleteGuestbookEntry,
 } from '@/hooks/use-guestbook';
+import { exportGuestbookCsv } from '@/lib/api/guestbook.api';
 import { useTableQuery } from '@/hooks/use-table-query';
 import { DataTable, Column } from '@/components/data-table';
 import { StatCard } from '@/components/stat-card';
@@ -38,8 +39,11 @@ import {
   Trash2,
   Eye,
   Award,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { downloadBlob, extractBlobErrorMessage } from '@/lib/utils';
 import type { GuestbookEntry } from '@/types/guestbook';
 
 const MONTH_NAMES = [
@@ -99,6 +103,7 @@ function GuestbookContent() {
 
   const [selectedEntry, setSelectedEntry] = useState<GuestbookEntry | null>(null);
   const [entryToDelete, setEntryToDelete] = useState<GuestbookEntry | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const { data, isLoading, isError, error } = useGuestbookEntries({
     page: query.page,
@@ -119,6 +124,27 @@ function GuestbookContent() {
   const topLounge = summary && summary.length > 0
     ? [...summary].sort((a, b) => b.entryCount - a.entryCount)[0]
     : null;
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      const blob = await exportGuestbookCsv({
+        search: query.search.trim() || undefined,
+        loungeId: query.loungeId !== 'all' ? query.loungeId : undefined,
+      });
+      downloadBlob(blob, 'guestbook-export.csv');
+      toast.success('Guestbook exported successfully');
+    } catch (err) {
+      console.error('Failed to export guestbook CSV', err);
+      const msg = await extractBlobErrorMessage(
+        err,
+        'Failed to export guestbook CSV'
+      );
+      toast.error(msg);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const handleDelete = async () => {
     if (!entryToDelete) return;
@@ -271,13 +297,29 @@ function GuestbookContent() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <BookUser className="h-6 w-6 text-[#000066]" /> Guestbook Management
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          View, search, and manage guestbook entries across every lounge on the platform
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <BookUser className="h-6 w-6 text-[#000066]" /> Guestbook Management
+          </h1>
+          <p className="text-muted-foreground text-sm">
+            View, search, and manage guestbook entries across every lounge on the platform
+          </p>
+        </div>
+        <Button
+          onClick={handleExport}
+          disabled={isExporting}
+          variant="outline"
+          size="sm"
+          className="w-full sm:w-auto shrink-0 shadow-sm cursor-pointer"
+        >
+          {isExporting ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <Download className="mr-2 h-4 w-4" />
+          )}
+          {isExporting ? 'Exporting...' : 'Export CSV'}
+        </Button>
       </div>
 
       {/* Summary Stat Cards */}
