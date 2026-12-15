@@ -1,10 +1,12 @@
 'use client';
 
-import { use } from 'react';
-import { useBartender } from '@/hooks/use-bartenders';
+import { use, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useBartender, useDeleteBartender } from '@/hooks/use-bartenders';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ArrowLeft, Briefcase, Wine, Mail, Phone, Building2, Calendar, MapPin } from 'lucide-react';
+import { ArrowLeft, Briefcase, Wine, Mail, Phone, Building2, Calendar, MapPin, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/empty-state';
@@ -35,6 +37,19 @@ export default function BartenderDetailPage({
 }) {
   const { id } = use(params);
   const { data, isLoading, isError } = useBartender(id);
+  const router = useRouter();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const deleteMutation = useDeleteBartender();
+
+  const handleDelete = async () => {
+    try {
+      await deleteMutation.mutateAsync(id);
+    } catch {
+      return; // the hook shows the error; keep the dialog open for a retry
+    }
+    setConfirmOpen(false);
+    router.replace('/dashboard/bartenders');
+  };
 
   if (isLoading) {
     return (
@@ -89,6 +104,16 @@ export default function BartenderDetailPage({
           <h1 className="text-2xl font-bold tracking-tight break-all">{bartender.fullName}</h1>
           <p className="text-muted-foreground text-sm">Workforce Details</p>
         </div>
+        <Button
+          variant="destructive"
+          size="sm"
+          className="ml-auto shrink-0"
+          onClick={() => setConfirmOpen(true)}
+          disabled={deleteMutation.isPending || deleteMutation.isSuccess}
+        >
+          <Trash2 className="h-4 w-4 mr-1" />
+          Delete Worker
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -297,6 +322,16 @@ export default function BartenderDetailPage({
           </Card>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Delete Worker"
+        description={`Are you sure you want to delete ${bartender.fullName}? This action cannot be undone.`}
+        confirmLabel="Delete Worker"
+        onConfirm={handleDelete}
+        isLoading={deleteMutation.isPending}
+      />
     </div>
   );
 }
