@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, Suspense } from 'react';
-import { useUsers, useSuspendUser, useActivateUser, useUser } from '@/hooks/use-users';
+import { useUsers, useSuspendUser, useActivateUser, useDeleteUser, useUser } from '@/hooks/use-users';
 import { useTableQuery } from '@/hooks/use-table-query';
 import { DataTable, Column } from '@/components/data-table';
 import { StatusBadge } from '@/components/status-badge';
@@ -13,6 +13,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -40,6 +41,7 @@ import {
   Crown,
   Gift,
   Cake,
+  Trash2,
 } from 'lucide-react';
 import type { User } from '@/types/user';
 import { cn } from '@/lib/utils';
@@ -110,7 +112,7 @@ function UsersContent() {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [action, setAction] = useState<'suspend' | 'activate'>('suspend');
+  const [action, setAction] = useState<'suspend' | 'activate' | 'delete'>('suspend');
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsUserId, setDetailsUserId] = useState<string | null>(null);
@@ -135,8 +137,9 @@ function UsersContent() {
   const { data, isLoading, isError, error } = useUsers(params);
   const suspendMutation = useSuspendUser();
   const activateMutation = useActivateUser();
+  const deleteMutation = useDeleteUser();
 
-  const handleAction = (user: User, act: 'suspend' | 'activate') => {
+  const handleAction = (user: User, act: 'suspend' | 'activate' | 'delete') => {
     setSelectedUser(user);
     setAction(act);
     setConfirmOpen(true);
@@ -144,7 +147,16 @@ function UsersContent() {
 
   const handleConfirm = async () => {
     if (!selectedUser) return;
-    if (action === 'suspend') {
+    if (action === 'delete') {
+      try {
+        await deleteMutation.mutateAsync(selectedUser._id);
+      } catch {
+        return; // the hook shows the error; keep the dialog open for a retry
+      }
+      setDetailsOpen(false);
+      // Deleting the only row of a later page would leave it empty
+      if (data?.items.length === 1 && query.page > 1) setPage(query.page - 1);
+    } else if (action === 'suspend') {
       await suspendMutation.mutateAsync(selectedUser._id);
     } else {
       await activateMutation.mutateAsync(selectedUser._id);
@@ -153,7 +165,31 @@ function UsersContent() {
     setSelectedUser(null);
   };
 
-  const isActionLoading = suspendMutation.isPending || activateMutation.isPending;
+  const isActionLoading = 
+    suspendMutation.isPending || activateMutation.isPending || deleteMutation.isPending;
+
+  const selectedName =
+    selectedUser?.fullName ||
+    [selectedUser?.firstName, selectedUser?.lastName].filter(Boolean).join(' ') ||
+    selectedUser?.email;
+
+  const dialogContent = {
+    suspend: {
+      title: 'Suspend User',
+      description: `Are you sure you want to suspend ${selectedName}? They will lose access immediately.`,
+      confirmLabel: 'Suspend',
+    },
+    activate: {
+      title: 'Activate User',
+      description: `Are you sure you want to activate ${selectedName}? They will regain full access.`,
+      confirmLabel: 'Activate',
+    },
+    delete: {
+      title: 'Delete User',
+      description: `Are you sure you want to delete ${selectedName}? This action cannot be undone.`,
+      confirmLabel: 'Delete User',
+    },
+  }[action];
 
   const columns: Column<User>[] = [
     {
@@ -224,7 +260,12 @@ function UsersContent() {
       cell: (row) => (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0"
+              onClick={(e) => e.stopPropagation()}
+            >
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -261,6 +302,17 @@ function UsersContent() {
                 Suspend
               </DropdownMenuItem>
             )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAction(row, 'delete');
+              }}
+              className="text-destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ),
@@ -316,14 +368,8 @@ function UsersContent() {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={action === 'suspend' ? 'Suspend User' : 'Activate User'}
-        description={
-          action === 'suspend'
-            ? `Are you sure you want to suspend ${selectedUser?.fullName}? They will lose access immediately.`
-            : `Are you sure you want to activate ${selectedUser?.fullName}? They will regain full access.`
-        }
-        confirmLabel={action === 'suspend' ? 'Suspend' : 'Activate'}
-        variant={action === 'suspend' ? 'destructive' : 'default'}
+        {...dialogContent}
+        variant={action === 'activate' ? 'default' : 'destructive'}
         onConfirm={handleConfirm}
         isLoading={isActionLoading}
       />
@@ -332,6 +378,7 @@ function UsersContent() {
         userId={detailsUserId}
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
+        onDelete={(user) => handleAction(user, 'delete')}
       />
     </div>
   );
@@ -341,10 +388,12 @@ function UserDetailsModal({
   userId,
   open,
   onOpenChange,
+  onDelete,
 }: {
   userId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onDelete: (user: User) => void;
 }) {
   const { data: user, isLoading, isError } = useUser(userId ?? '');
 
@@ -606,6 +655,13 @@ function UserDetailsModal({
                 </div>
               </div>
             )}
+
+            <div className="flex justify-end border-t pt-4">
+              <Button variant="destructive" size="sm" onClick={() => onDelete(user)}>
+                <Trash2 className="h-4 w-4 mr-1" />
+                Delete User
+              </Button>
+            </div>
           </div>
         )}
       </DialogContent>

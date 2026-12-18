@@ -27,3 +27,8 @@ export const activateBartender = async (id: string): Promise<ApiResponse<unknown
   const response = await API.patch<ApiResponse<unknown>>(`/admin/bartenders/${id}/activate`);
   return response.data;
 };
+
+export const deleteBartender = async (id: string): Promise<ApiResponse<unknown>> => {
+  const response = await API.delete<ApiResponse<unknown>>(`/admin/bartenders/${id}`);
+  return response.data;
+};

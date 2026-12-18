@@ -6,6 +6,7 @@ import {
   getUserById,
   suspendUser,
   activateUser,
+  deleteUser,
 } from '@/lib/api/users.api';
 import type { UsersListParams } from '@/types/user';
 import { toast } from 'sonner';
@@ -57,6 +58,29 @@ export function useActivateUser() {
     onSuccess: (data) => {
       toast.success(data.message || 'User activated successfully');
       queryClient.invalidateQueries({ queryKey: USER_KEYS.all });
+    },
+    onError: (error: unknown) => {
+      const msg =
+        (error as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || 'Something went wrong.';
+      toast.error(msg);
+    },
+  });
+}
+
+export function useDeleteUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteUser(id),
+    onSuccess: (data, id) => {
+      toast.success(data.message || 'User deleted successfully');
+      // Mark the deleted record stale without refetching it (it would 404 while still on screen)
+      queryClient.invalidateQueries({ queryKey: USER_KEYS.detail(id), refetchType: 'none' });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      // Drop cached lists so the deleted row never flashes back, then wait for the visible one to refetch
+      const lists = { queryKey: [...USER_KEYS.all, 'list'] };
+      queryClient.removeQueries({ ...lists, type: 'inactive' });
+      return queryClient.invalidateQueries(lists);
     },
     onError: (error: unknown) => {
       const msg =
