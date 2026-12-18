@@ -6,6 +6,7 @@ import {
   getBartenderById,
   suspendBartender,
   activateBartender,
+  deleteBartender,
 } from '@/lib/api/bartenders.api';
 import type { BartendersListParams } from '@/types/bartender';
 import { toast } from 'sonner';
@@ -58,6 +59,30 @@ export function useActivateBartender() {
     onSuccess: (data) => {
       toast.success(data.message || 'Bartender activated successfully');
       queryClient.invalidateQueries({ queryKey: BARTENDER_KEYS.all });
+    },
+    onError: (error: unknown) => {
+      const msg =
+        (error as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || 'Something went wrong.';
+      toast.error(msg);
+    },
+  });
+}
+
+export function useDeleteBartender() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteBartender(id),
+    onSuccess: (data, id) => {
+      toast.success(data.message || 'Bartender deleted successfully');
+      // Mark the deleted record stale without refetching it (it would 404 while still on screen)
+      queryClient.invalidateQueries({ queryKey: BARTENDER_KEYS.detail(id), refetchType: 'none' });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['lounges'] });
+      // Drop cached lists so the deleted row never flashes back, then wait for the visible one to refetch
+      const lists = { queryKey: [...BARTENDER_KEYS.all, 'list'] };
+      queryClient.removeQueries({ ...lists, type: 'inactive' });
+      return queryClient.invalidateQueries(lists);
     },
     onError: (error: unknown) => {
       const msg =

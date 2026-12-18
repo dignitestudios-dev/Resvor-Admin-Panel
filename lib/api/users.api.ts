@@ -27,3 +27,8 @@ export const activateUser = async (id: string): Promise<ApiResponse<unknown>> =>
   const response = await API.patch<ApiResponse<unknown>>(`/admin/users/${id}/activate`);
   return response.data;
 };
+
+export const deleteUser = async (id: string): Promise<ApiResponse<unknown>> => {
+  const response = await API.delete<ApiResponse<unknown>>(`/admin/users/${id}`);
+  return response.data;
+};

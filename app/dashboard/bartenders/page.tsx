@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, Suspense } from 'react';
-import { useBartenders, useSuspendBartender, useActivateBartender } from '@/hooks/use-bartenders';
+import { useBartenders, useSuspendBartender, useActivateBartender, useDeleteBartender } from '@/hooks/use-bartenders';
 import { useTableQuery } from '@/hooks/use-table-query';
 import { DataTable, Column } from '@/components/data-table';
 import { StatusBadge } from '@/components/status-badge';
@@ -13,6 +13,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -22,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { MoreVertical, ShieldOff, ShieldCheck, Briefcase } from 'lucide-react';
+import { MoreVertical, ShieldOff, ShieldCheck, Briefcase, Trash2 } from 'lucide-react';
 import type { Bartender } from '@/types/bartender';
 import { useRouter } from 'next/navigation';
 
@@ -52,7 +53,7 @@ function BartendersContent() {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [selectedBartender, setSelectedBartender] = useState<Bartender | null>(null);
-  const [action, setAction] = useState<'suspend' | 'activate'>('suspend');
+  const [action, setAction] = useState<'suspend' | 'activate' | 'delete'>('suspend');
 
   const { data, isLoading, isError, error } = useBartenders({
     page: query.page,
@@ -68,8 +69,9 @@ function BartendersContent() {
 
   const suspendMutation = useSuspendBartender();
   const activateMutation = useActivateBartender();
+  const deleteMutation = useDeleteBartender();
 
-  const handleAction = (bartender: Bartender, act: 'suspend' | 'activate') => {
+  const handleAction = (bartender: Bartender, act: 'suspend' | 'activate' | 'delete') => {
     setSelectedBartender(bartender);
     setAction(act);
     setConfirmOpen(true);
@@ -77,7 +79,15 @@ function BartendersContent() {
 
   const handleConfirm = async () => {
     if (!selectedBartender) return;
-    if (action === 'suspend') {
+    if (action === 'delete') {
+      try {
+        await deleteMutation.mutateAsync(selectedBartender._id);
+      } catch {
+        return; // the hook shows the error; keep the dialog open for a retry
+      }
+      // Deleting the only row of a later page would leave it empty
+      if (data?.items.length === 1 && query.page > 1) setPage(query.page - 1);
+    } else if (action === 'suspend') {
       await suspendMutation.mutateAsync(selectedBartender._id);
     } else {
       await activateMutation.mutateAsync(selectedBartender._id);
@@ -86,7 +96,26 @@ function BartendersContent() {
     setSelectedBartender(null);
   };
 
-  const isActionLoading = suspendMutation.isPending || activateMutation.isPending;
+  const isActionLoading = 
+    suspendMutation.isPending || activateMutation.isPending || deleteMutation.isPending;
+
+  const dialogContent = {
+    suspend: {
+      title: 'Suspend Worker',
+      description: `Are you sure you want to suspend ${selectedBartender?.fullName}?`,
+      confirmLabel: 'Suspend',
+    },
+    activate: {
+      title: 'Activate Worker',
+      description: `Are you sure you want to activate ${selectedBartender?.fullName}?`,
+      confirmLabel: 'Activate',
+    },
+    delete: {
+      title: 'Delete Worker',
+      description: `Are you sure you want to delete ${selectedBartender?.fullName}? This action cannot be undone.`,
+      confirmLabel: 'Delete Worker',
+    },
+  }[action];
 
   const columns: Column<Bartender>[] = [
     {
@@ -204,6 +233,17 @@ function BartendersContent() {
                 Suspend
               </DropdownMenuItem>
             )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAction(row, 'delete');
+              }}
+              className="text-destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ),
@@ -259,14 +299,8 @@ function BartendersContent() {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={action === 'suspend' ? 'Suspend Worker' : 'Activate Worker'}
-        description={
-          action === 'suspend'
-            ? `Are you sure you want to suspend ${selectedBartender?.fullName}?`
-            : `Are you sure you want to activate ${selectedBartender?.fullName}?`
-        }
-        confirmLabel={action === 'suspend' ? 'Suspend' : 'Activate'}
-        variant={action === 'suspend' ? 'destructive' : 'default'}
+        {...dialogContent}
+        variant={action === 'activate' ? 'default' : 'destructive'}
         onConfirm={handleConfirm}
         isLoading={isActionLoading}
       />
