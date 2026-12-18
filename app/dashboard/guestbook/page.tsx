@@ -41,10 +41,16 @@ import {
   Award,
   Download,
   Loader2,
+  ArrowUpDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { downloadBlob, extractBlobErrorMessage } from '@/lib/utils';
-import type { GuestbookEntry } from '@/types/guestbook';
+import {
+  DEFAULT_GUESTBOOK_SORT,
+  GUESTBOOK_SORT_OPTIONS,
+  isGuestbookSortOption,
+  type GuestbookEntry,
+} from '@/types/guestbook';
 
 const MONTH_NAMES = [
   'January',
@@ -98,8 +104,12 @@ function GuestbookContent() {
       page: 1,
       search: '',
       loungeId: 'all',
+      sort: DEFAULT_GUESTBOOK_SORT as string,
     },
   });
+
+  // Guard against invalid/hand-edited `?sort=` values in the URL
+  const sort = isGuestbookSortOption(query.sort) ? query.sort : DEFAULT_GUESTBOOK_SORT;
 
   const [selectedEntry, setSelectedEntry] = useState<GuestbookEntry | null>(null);
   const [entryToDelete, setEntryToDelete] = useState<GuestbookEntry | null>(null);
@@ -110,6 +120,7 @@ function GuestbookContent() {
     limit: 10,
     search: query.search || undefined,
     loungeId: query.loungeId !== 'all' ? query.loungeId : undefined,
+    sort,
   });
 
   const { data: summary, isLoading: isSummaryLoading } = useGuestbookSummary();
@@ -155,9 +166,10 @@ function GuestbookContent() {
         setSelectedEntry(null);
       }
       setEntryToDelete(null);
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error(
-        err?.response?.data?.message || 'Failed to delete guestbook entry'
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to delete guestbook entry'
       );
     }
   };
@@ -371,7 +383,22 @@ function GuestbookContent() {
             : 'No guestbook entries have been recorded yet.'
         }
         toolbar={
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <Select value={sort} onValueChange={(val) => setFilter('sort', val)}>
+              <SelectTrigger className="w-full sm:w-44 h-9 bg-card" aria-label="Sort entries">
+                <div className="flex items-center gap-2">
+                  <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  <SelectValue placeholder="Sort by" />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                {GUESTBOOK_SORT_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Select
               value={query.loungeId}
               onValueChange={(val) => {
